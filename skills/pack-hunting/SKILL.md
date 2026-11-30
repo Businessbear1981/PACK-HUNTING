@@ -1,6 +1,6 @@
 ---
 name: pack-hunting
-description: Run a multi-agent research round where Scout, Analyst, Critic, Synthesizer and Writer roles coordinate only through a shared append-only artifact store and never message each other. Use when the user asks for multi-agent deep research, a cited report built by several roles, or a swarm run over a document corpus.
+description: Coordinate several agents or bots only through a shared append-only artifact store, never by messaging each other. Use for multi-agent deep research (Scout, Analyst, Critic, Synthesizer, Writer), for cross-bot build work (coordinator, builder, reviewer, QA, librarian claiming tasks from one store), and for the hub-and-spoke second brain at /home/box/shared/brain (company spokes, CUBE OS mothership, promotion into Obsidian vaults, recall across runs).
 ---
 
 # Pack Hunting
@@ -52,18 +52,61 @@ code, not by convention.
   and the conflict is recorded. Nothing is silently replaced.
 - Unknowns go into the Limitations section. Do not fill gaps with invented sources.
 
+## Build coordination (several bots, one store)
+
+The same rules run a software build across bots. Nobody messages anybody; the store is the
+whiteboard.
+
+| Role | Reads | Writes | Job |
+|---|---|---|---|
+| Coordinator | everything | task, decision, finding, insight | Splits the work into tasks with acceptance criteria; records decisions |
+| Builder | task, decision, finding, insight, critique | task (claim/complete), finding, insight | Claims one task, does it, deposits the result and its evidence |
+| Reviewer | all work kinds | task, critique | Critiques a specific version: score, verdict, issues |
+| QA | task, decision, finding, insight, critique | task, critique, finding | Verifies against acceptance criteria (tests, screenshots, Playwright) |
+| Librarian | everything | promotion (+ the promoted copy) | Promotes cleared artifacts into the vault and up to the mothership |
+
+Procedure:
+
+1. Coordinator deposits a task per unit of work: `pack task-add ... --acceptance "..."`. Keys are
+   create-only, so two coordinators can't create the same task twice.
+2. Builders run `pack tasks`, then `pack claim KEY`. Exactly one claimant wins; losers exit 3 and
+   pick another task. Never start work you did not win.
+3. Builder deposits results (`pack deposit --kind finding ... --parents task-key@v`) with sources
+   and a confidence, then `pack complete KEY --status done --result-key ...`.
+4. Reviewer or QA critiques that exact version (`pack critique KEY --score --verdict`). The author
+   can't critique their own work for promotion.
+5. Librarian runs `pack promote KEY` (company vault) or `pack promote KEY --up` (mothership
+   commons). Refusals print the reasons and are recorded.
+6. Every bot starts a session with `pack sync` (pull commons and hub tasks) and `pack recall "..."`
+   (what the colony already knows) before doing new work.
+
+## Second brain (hub and spoke)
+
+- Each company has a spoke at `/home/box/shared/brain/companies/<slug>/` with its own store and Obsidian
+  vault. Only member bots can use it.
+- The mothership (CUBE Solutions OS) at `/home/box/shared/brain/mothership/` holds the commons and the
+  cross-company tasks. Its backend can be swapped out (file today, CUBE engine later).
+- Up: only promoted artifacts. They need confidence of at least 0.8, an independent passing critique of
+  that version, and a clean company-scope, PII and secret filter (names and roles only).
+- Down: hub tasks and commons knowledge, via `pack sync`. Sideways: never.
+- Onboarding: `/home/box/shared/brain/BOT-ONBOARDING.md`. Engine spec: `/home/box/shared/brain/ENGINE-SPEC.md`.
+
 ## Limits
 
-- The store's lock is process-local. Separate processes writing the same file store can still
-  race between load and replace. Multi-process runs need a shared backend behind the same store
-  interface.
-- The Redis and Postgres backends are designed as drop-in swaps but are not shipped.
+- `FileArtifactStore` is cross-process safe on one machine with a local disk (fcntl). Across machines, use
+  `PostgresArtifactStore` (Supabase-compatible). Under heavy single-box fan-out, use `SQLiteArtifactStore`.
+- Scopes are enforced by the `pack` CLI and `hub.py`, not by the operating system. Every bot on the
+  shared box can read the files.
+- Secret and PII scans are pattern backstops. Never paste a credential. Store an env var or vault item
+  name instead.
 - The only links to the outside world are the search provider and the LLM provider.
 
 ## Reference implementation
 
 The Python package in this repo is the reference implementation:
 `backend/orchestrators/stigmergy/` (roles, store, providers, orchestrator, demo),
-`backend/contracts/stigmergy_contracts.py` (shared types), and the two test files
-`backend/tests/test_stigmergy_store.py` and `backend/tests/test_stigmergy_orchestrator.py`.
-Design notes: `docs/reference/stigmergy-research.md` and `docs/adr/0005-stigmergy-multi-agent-research.md`.
+`backend/orchestrators/stigmergy/{sqlite_store,postgres_store,second_brain,hub}.py`,
+`backend/pack_cli.py` (the `pack` CLI), `backend/contracts/stigmergy_contracts.py` (shared types), and
+the tests under `backend/tests/` (contract suite run against every backend, multi-process stress,
+second brain). Design notes: `docs/reference/stigmergy-research.md`,
+`docs/adr/0005-stigmergy-multi-agent-research.md`, `docs/adr/0006-second-brain-hub-and-spoke.md`.

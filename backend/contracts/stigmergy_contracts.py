@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"  # 1.1.0: additive kinds/roles for build coordination + second brain
 
 
 class ArtifactKind(str, Enum):
@@ -36,6 +36,9 @@ class ArtifactKind(str, Enum):
     REPORT = "report"                # Writer: final polished output
     CONFLICT = "conflict"            # deposited on an optimistic-write mismatch
     TASK = "task"                    # MetaController: a pending unit of work
+    # 1.1.0 (additive): cross-agent build coordination + second brain
+    DECISION = "decision"            # a recorded decision with its rationale and sources
+    PROMOTION = "promotion"          # audit record: an artifact cleared promotion rules
 
 
 class AgentRole(str, Enum):
@@ -45,6 +48,13 @@ class AgentRole(str, Enum):
     SYNTHESIZER = "synthesizer"
     WRITER = "writer"
     META_CONTROLLER = "meta_controller"
+    # 1.1.0 (additive): cross-agent build roles. Same store contract as the
+    # research roles; they differ only in which kinds their MyopicView allows.
+    COORDINATOR = "coordinator"      # deposits tasks/decisions (a human-facing MetaController)
+    BUILDER = "builder"              # claims build tasks, deposits findings/results
+    REVIEWER = "reviewer"            # deposits critiques of other agents' artifacts
+    QA = "qa"                        # deposits verification findings + critiques
+    LIBRARIAN = "librarian"          # promotes cleared artifacts into the second brain
 
 
 class TaskStatus(str, Enum):

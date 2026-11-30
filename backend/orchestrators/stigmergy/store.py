@@ -35,24 +35,27 @@ GRACEFUL DEGRADATION
     result says so via WriteOutcome.DEGRADED — never a silent success that
     quietly stops persisting.
 
-WHAT THIS DOES NOT COVER (documented, not hidden)
-    True cross-process mutual exclusion. The per-store lock is
-    process-local. Two separate OS processes hammering the same
-    FileArtifactStore file can still race between "load" and "atomic
-    replace" — the same boundary StateStore itself documents. Multi-process
-    fan-out needs a real broker (Redis/Postgres) behind the same
-    ArtifactStore interface; see the docs for the swap-in contract.
+CROSS-PROCESS SAFETY (closed in 1.1.0; see ADR-0005 "Consequences")
+    FileArtifactStore now takes an fcntl lock on a sidecar file and reloads
+    under it, so separate OS processes on ONE machine (local disk) can share a
+    store. For many machines use PostgresArtifactStore (postgres_store.py);
+    for heavy single-machine fan-out SQLiteArtifactStore (sqlite_store.py).
+    All four backends pass the same contract suite
+    (tests/test_store_contract.py).
 """
 from __future__ import annotations
 
 import abc
 import asyncio
+import contextlib
+import fcntl
 import itertools
 import logging
+import os
 import pathlib
 import threading
 from collections import defaultdict
-from typing import Callable, Literal, Optional
+from typing import Callable, Iterator, Literal, Optional
 
 from contracts.stigmergy_contracts import (
     ArtifactRecord,
@@ -247,22 +250,62 @@ class FileArtifactStore(ArtifactStore):
     namespace holds every artifact's full version history plus the
     conflict log, keyed by artifact key.
 
-    A threading.Lock (not asyncio.Lock) guards the critical section because
-    StateStore itself is synchronous file I/O; the async methods below run
-    that section in a worker thread via asyncio.to_thread so a slow disk
-    never blocks the event loop other agents are running on.
+    Two locks guard the critical section:
+
+    * a threading.Lock for coroutines/threads inside one process (StateStore
+      is synchronous file I/O; the async methods run it via asyncio.to_thread
+      so a slow disk never blocks the event loop), and
+    * (cross_process=True, the default) an fcntl.flock on a sidecar
+      ``<namespace>.json.lock`` file: exclusive for writes, shared for reads.
+      Under the exclusive lock the store RELOADS the JSON from disk before
+      reading the key's head, so load -> check expected_version -> append ->
+      atomic replace is one step across OS processes, not just coroutines.
+
+    fcntl locks are advisory and local-filesystem only: every writer must go
+    through this class (or the `pack` CLI that wraps it), and the file must not
+    live on NFS/SMB. Cost is O(store size) per write (whole-document rewrite),
+    which is right for coordination state (hundreds to low thousands of
+    versions), not for bulk data -- use SQLiteArtifactStore/PostgresArtifactStore
+    for that.
     """
 
-    def __init__(self, namespace: str = "stigmergy_artifacts", *, directory: Optional[pathlib.Path] = None) -> None:
+    def __init__(
+        self,
+        namespace: str = "stigmergy_artifacts",
+        *,
+        directory: Optional[pathlib.Path] = None,
+        cross_process: bool = True,
+    ) -> None:
         self._namespace = namespace
         self._state = StateStore(namespace, directory=directory)
         self._lock = threading.Lock()
         self._degraded_logged = False
+        self._cross_process = cross_process
+        self._lock_path = pathlib.Path(self._state.status()["path"]).with_suffix(".json.lock")
+        if cross_process:
+            self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+
+    @contextlib.contextmanager
+    def _locked(self, *, exclusive: bool) -> Iterator[None]:
+        with self._lock:
+            if not self._cross_process:
+                yield
+                return
+            fd = os.open(self._lock_path, os.O_RDWR | os.O_CREAT, 0o664)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+                self._state.reload()  # see every other process's committed writes
+                yield
+            finally:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
 
     # ---- sync core, run off the event loop -------------------------------
 
     def _write_sync(self, request: WriteRequest, on_conflict: OnConflict) -> WriteResult:
-        with self._lock:
+        with self._locked(exclusive=True):
             history_raw = self._state.get(f"key:{request.key}", [])
             history = [ArtifactRecord.model_validate(r, strict=False) for r in history_raw]
             current_version = history[-1].version if history else 0
@@ -277,7 +320,7 @@ class FileArtifactStore(ArtifactStore):
                     attempted_content=request.content,
                 )
                 if on_conflict == "deposit":
-                    conflicts_raw = self._state.get("conflicts", [])
+                    conflicts_raw = list(self._state.get("conflicts", []))
                     conflicts_raw.append(conflict.model_dump(mode="json"))
                     self._state.put("conflicts", conflicts_raw)
                 return WriteResult(
@@ -298,12 +341,12 @@ class FileArtifactStore(ArtifactStore):
                 rationale=request.rationale,
                 parent_versions=request.parent_versions,
             )
-            history_raw.append(record.model_dump(mode="json"))
-            self._state.put(f"key:{request.key}", history_raw)
-
+            history_raw = list(history_raw) + [record.model_dump(mode="json")]
             index = set(self._state.get("_index", []))
             index.add(request.key)
-            self._state.put("_index", sorted(index))
+            # One flush for both keys: a crash can never leave a version that
+            # the index doesn't know about (or vice versa).
+            self._state.put_many({f"key:{request.key}": history_raw, "_index": sorted(index)})
 
             outcome = WriteOutcome.OK
             note = None
@@ -318,12 +361,12 @@ class FileArtifactStore(ArtifactStore):
             return WriteResult(outcome=outcome, record=record, note=note)
 
     def _read_all_sync(self, key: str) -> list[ArtifactRecord]:
-        with self._lock:
+        with self._locked(exclusive=False):
             raw = self._state.get(f"key:{key}", [])
             return [ArtifactRecord.model_validate(r, strict=False) for r in raw]
 
     def _query_sync(self, q: StoreQuery) -> list[ArtifactRecord]:
-        with self._lock:
+        with self._locked(exclusive=False):
             index = self._state.get("_index", [])
             keys = [k for k in index if q.key_prefix is None or k.startswith(q.key_prefix)]
             pool: list[ArtifactRecord] = []
@@ -332,10 +375,11 @@ class FileArtifactStore(ArtifactStore):
                 if not history:
                     continue
                 pool.extend([history[-1]] if q.only_latest else history)
+            pool.sort(key=lambda r: r.written_at)
             return [r for r in pool if _matches(r, q)]
 
     def _audit_log_sync(self) -> list[ArtifactRecord]:
-        with self._lock:
+        with self._locked(exclusive=False):
             index = self._state.get("_index", [])
             entries: list[ArtifactRecord] = []
             for key in index:
@@ -344,7 +388,7 @@ class FileArtifactStore(ArtifactStore):
             return entries
 
     def _conflicts_sync(self, unresolved_only: bool) -> list[ConflictRecord]:
-        with self._lock:
+        with self._locked(exclusive=False):
             raw = self._state.get("conflicts", [])
             records = [ConflictRecord.model_validate(r, strict=False) for r in raw]
             return [c for c in records if not c.resolved] if unresolved_only else records
@@ -371,11 +415,17 @@ class FileArtifactStore(ArtifactStore):
         return await asyncio.to_thread(self._conflicts_sync, unresolved_only)
 
     def status(self) -> dict:
-        status = self._state.status()
+        try:
+            with self._locked(exclusive=False):
+                status = self._state.status()
+                keys = len(self._state.get("_index", []))
+        except Exception as exc:  # status() must never raise
+            return {"backend": "file", "durable": False, "path": str(self._lock_path), "keys": 0, "note": f"unavailable: {exc}"}
         return {
             "backend": "file",
             "durable": status["durable"],
             "path": status["path"],
-            "keys": len(self._state.get("_index", [])),
+            "keys": keys,
+            "cross_process": self._cross_process,
             "note": status["note"],
         }

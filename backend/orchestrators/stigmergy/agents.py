@@ -67,6 +67,36 @@ ROLE_VIEWS: dict[AgentRole, frozenset[ArtifactKind]] = {
         {ArtifactKind.OUTLINE, ArtifactKind.DRAFT_SECTION, ArtifactKind.CRITIQUE, ArtifactKind.TASK}
     ),
     AgentRole.META_CONTROLLER: frozenset(ArtifactKind),
+    # 1.1.0 build-coordination roles (used by bots through the `pack` CLI).
+    AgentRole.COORDINATOR: frozenset(ArtifactKind),
+    AgentRole.BUILDER: frozenset(
+        {ArtifactKind.TASK, ArtifactKind.DECISION, ArtifactKind.FINDING, ArtifactKind.INSIGHT, ArtifactKind.CRITIQUE}
+    ),
+    AgentRole.REVIEWER: frozenset(
+        {ArtifactKind.TASK, ArtifactKind.DECISION, ArtifactKind.FINDING, ArtifactKind.INSIGHT,
+         ArtifactKind.CRITIQUE, ArtifactKind.OUTLINE, ArtifactKind.DRAFT_SECTION, ArtifactKind.REPORT}
+    ),
+    AgentRole.QA: frozenset(
+        {ArtifactKind.TASK, ArtifactKind.DECISION, ArtifactKind.FINDING, ArtifactKind.INSIGHT, ArtifactKind.CRITIQUE}
+    ),
+    AgentRole.LIBRARIAN: frozenset(ArtifactKind),
+}
+
+# What each role may WRITE (the read side is ROLE_VIEWS). Every role may also
+# write TASK records, because claiming/completing a task is a TASK write.
+ROLE_WRITES: dict[AgentRole, frozenset[ArtifactKind]] = {
+    AgentRole.SCOUT: frozenset({ArtifactKind.FINDING, ArtifactKind.TASK}),
+    AgentRole.ANALYST: frozenset({ArtifactKind.INSIGHT, ArtifactKind.TASK}),
+    AgentRole.CRITIC: frozenset({ArtifactKind.CRITIQUE, ArtifactKind.TASK}),
+    AgentRole.SYNTHESIZER: frozenset({ArtifactKind.OUTLINE, ArtifactKind.DRAFT_SECTION, ArtifactKind.TASK}),
+    AgentRole.WRITER: frozenset({ArtifactKind.REPORT, ArtifactKind.TASK}),
+    AgentRole.META_CONTROLLER: frozenset({ArtifactKind.TASK, ArtifactKind.CONFLICT}),
+    AgentRole.COORDINATOR: frozenset({ArtifactKind.TASK, ArtifactKind.DECISION, ArtifactKind.FINDING, ArtifactKind.INSIGHT}),
+    AgentRole.BUILDER: frozenset({ArtifactKind.TASK, ArtifactKind.FINDING, ArtifactKind.INSIGHT}),
+    AgentRole.REVIEWER: frozenset({ArtifactKind.TASK, ArtifactKind.CRITIQUE}),
+    AgentRole.QA: frozenset({ArtifactKind.TASK, ArtifactKind.CRITIQUE, ArtifactKind.FINDING}),
+    AgentRole.LIBRARIAN: frozenset({ArtifactKind.TASK, ArtifactKind.PROMOTION, ArtifactKind.FINDING,
+                                    ArtifactKind.INSIGHT, ArtifactKind.DECISION}),
 }
 
 

@@ -87,7 +87,16 @@ raises rather than starting empty and pretending nothing was lost) and fail-soft
 `WriteResult.outcome` is `DEGRADED` with the reason in `note` — never a silent success that quietly
 stopped persisting).
 
-### What this does *not* cover
+### Cross-process safety (added 2026-11-30, ADR-0006)
+
+`FileArtifactStore` now holds an `fcntl.flock` on `<namespace>.json.lock` (exclusive for writes, shared for
+reads) and reloads the JSON under it, so load → check → append → replace is atomic across OS processes on
+one machine with a local disk. `SQLiteArtifactStore` and `PostgresArtifactStore` cover heavier fan-out and
+multiple machines. All backends pass `tests/test_store_contract.py`. The 8-process stress tests in
+`tests/test_store_multiprocess.py` cover 200 appends to one key, one claim race and a read-modify-write
+counter, with no lost or duplicated versions. The paragraph below describes the original 1.0.0 boundary.
+
+### What 1.0.0 did *not* cover (historical)
 
 True cross-process mutual exclusion. The lock (`threading.Lock` for the file backend, `asyncio.Lock`
 for the in-memory one) is process-local. Two separate OS processes writing the same
@@ -111,8 +120,10 @@ Nothing above `ArtifactStore` cares which concrete class it's holding. To add Re
   Pinecone/pgvector-backed implementation of `search(query, limit) -> list[SearchHit]` slots in next
   to `LocalCorpusSearchProvider` without touching any agent.
 
-No such backend ships in this change — the interface is designed for the swap, but building and
-testing it against a real Redis/Postgres instance is future work, not something to fake here.
+Postgres now ships as `postgres_store.py`, tested against a real local Postgres 17 through
+`PACK_PG_DSN`. It uses a per-key advisory transaction lock plus `UNIQUE(namespace,key,version)` and
+append-only triggers. SQLite ships as `sqlite_store.py`. Redis is still unbuilt. A CUBE-engine (Durable
+Objects) backend plugs in through `hub.register_backend()` and is done when it passes the contract suite.
 
 ## Agent roles and myopia
 
