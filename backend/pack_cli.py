@@ -16,7 +16,7 @@ Commands
   query    [--kind K ...] [--prefix P] [--round N] [--all-versions]
   task-add TITLE --key KEY --rationale WHY [--directive D] [--for-role builder] [--targets a,b|*] [--acceptance A]
   tasks    [--all]               pending tasks (mothership: those targeted at --for-company too)
-  claim KEY                      exactly one claimant wins; losers exit 3
+  claim KEY [--rationale WHY]    exactly one claimant wins; losers exit 3
   complete KEY --status done|failed --rationale WHY [--result-key K]
   critique KEY --score S --rationale WHY [--verdict pass|fail] [--issues "a;b"]
   promote KEY [--up]             spoke vault; --up also to mothership commons (clearance enforced)
@@ -95,7 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--acceptance", default=""); t.add_argument("--inputs", default="", help="comma-separated keys")
     t.add_argument("--round", type=int, default=0)
     ts = sub.add_parser("tasks"); ts.add_argument("--all", action="store_true"); ts.add_argument("--for-company")
-    sub.add_parser("claim").add_argument("key")
+    cl = sub.add_parser("claim")
+    cl.add_argument("key"); cl.add_argument("--rationale", help="optional: why you are taking this task (recorded on the claim)")
     c = sub.add_parser("complete")
     c.add_argument("key"); c.add_argument("--status", required=True, choices=["done", "failed"])
     c.add_argument("--rationale", required=True); c.add_argument("--result-key")
@@ -208,7 +209,8 @@ async def main_async(args) -> int:
             if head.content.get("status") != "pending":
                 print(f"pack: {args.key} is {head.content.get('status')} by {head.content.get('claimed_by')}", file=sys.stderr)
                 return EXIT_CONFLICT
-            content, why = {**head.content, "status": "claimed", "claimed_by": args.agent}, f"claimed by {args.agent}"
+            why = f"claimed by {args.agent}" + (f": {args.rationale.strip()}" if args.rationale and args.rationale.strip() else "")
+            content = {**head.content, "status": "claimed", "claimed_by": args.agent}
         else:
             if head.content.get("claimed_by") != args.agent:
                 print(f"pack: {args.key} is claimed by {head.content.get('claimed_by')}, not you", file=sys.stderr)

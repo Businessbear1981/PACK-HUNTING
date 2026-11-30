@@ -292,3 +292,17 @@ def test_self_critique_does_not_clear(brain):
     critique(brain, "finding:qa", bot="bot-r", role=AgentRole.REVIEWER)
     res = run(brain.promote("acme", "finding:qa", "bot-a"))
     assert not res["cleared"] and any("independent" in r for r in res["reasons"])
+
+
+def test_cli_claim_accepts_optional_rationale(brain):
+    root = brain.root
+    for key in ("task:r1", "task:r2"):
+        assert _cli(root, "--mothership", "--agent", "bot-a", "--role", "coordinator", "task-add", key,
+                    "--key", key, "--rationale", "seed").returncode == 0
+    r = _cli(root, "--mothership", "--agent", "bot-b", "--role", "builder", "claim", "task:r1",
+             "--rationale", "onboarding step 2")
+    assert r.returncode == 0, r.stderr
+    head = run(brain.store(MOTHERSHIP).read("task:r1"))
+    assert head.content["claimed_by"] == "bot-b" and head.rationale == "claimed by bot-b: onboarding step 2"
+    assert _cli(root, "--mothership", "--agent", "bot-b", "--role", "builder", "claim", "task:r2").returncode == 0
+    assert run(brain.store(MOTHERSHIP).read("task:r2")).rationale == "claimed by bot-b"
