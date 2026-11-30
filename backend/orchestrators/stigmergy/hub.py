@@ -4,7 +4,7 @@ Hub-and-spoke second brains (ADR-0006).
     companies/<slug>/          one SPOKE per company/program
         store/                 its own Pack ArtifactStore (company-scoped)
         vault/                 its own Obsidian vault (promoted notes + commons mirror)
-    mothership/                the HUB: CUBE Solutions OS
+    mothership/                the HUB: CUBE Solutions mothership
         store/                 pluggable ArtifactStore (file today; CUBE engine later)
         vault/commons/         notes promoted up from every spoke
     registry.json              bots, companies, roles, promotion rules, mothership backend

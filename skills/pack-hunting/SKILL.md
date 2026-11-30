@@ -1,6 +1,6 @@
 ---
 name: pack-hunting
-description: Coordinate several agents or bots only through a shared append-only artifact store, never by messaging each other. Use for multi-agent deep research (Scout, Analyst, Critic, Synthesizer, Writer), for cross-bot build work (coordinator, builder, reviewer, QA, librarian claiming tasks from one store), and for the hub-and-spoke second brain at /home/box/shared/brain (company spokes, CUBE OS mothership, promotion into Obsidian vaults, recall across runs).
+description: Coordinate several agents or bots only through a shared append-only artifact store, never by messaging each other. Use for multi-agent deep research (Scout, Analyst, Critic, Synthesizer, Writer), for cross-bot build work (coordinator, builder, reviewer, QA, librarian claiming tasks from one store), and for the hub-and-spoke second brain at /home/box/shared/brain (company spokes, the CUBE Solutions mothership, promotion into Obsidian vaults, recall across runs).
 ---
 
 # Pack Hunting
@@ -84,7 +84,7 @@ Procedure:
 
 - Each company has a spoke at `/home/box/shared/brain/companies/<slug>/` with its own store and Obsidian
   vault. Only member bots can use it.
-- The mothership (CUBE Solutions OS) at `/home/box/shared/brain/mothership/` holds the commons and the
+- The mothership (CUBE Solutions mothership) at `/home/box/shared/brain/mothership/` holds the commons and the
   cross-company tasks. Its backend can be swapped out (file today, CUBE engine later).
 - Up: only promoted artifacts. They need confidence of at least 0.8, an independent passing critique of
   that version, and a clean company-scope, PII and secret filter (names and roles only).

@@ -34,7 +34,7 @@ prior notes in as ordinary findings with `vault:` sources. No role is handed the
 **Hub and spoke** (`hub.py`, layout under `/home/box/shared/brain/`):
 
 - Each company is a **spoke** — `companies/<slug>/{store,vault}` — readable and writable only by member bots.
-- The **mothership** (CUBE Solutions OS) is the hub — `mothership/{store,vault/commons}`. Its store backend is
+- The **mothership** (CUBE Solutions mothership) is the hub — `mothership/{store,vault/commons}`. Its store backend is
   chosen in `registry.json` and resolved through `register_backend()`, so CUBY can back it with the CUBE engine
   (Durable Objects) by registering one factory; it is done when it passes the contract suite unchanged.
 - **Up**: only `promote --up`, only for artifacts that clear: promotable kind; confidence ≥ threshold (0.8);

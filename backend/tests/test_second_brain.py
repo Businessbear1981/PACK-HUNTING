@@ -20,7 +20,7 @@ from orchestrators.stigmergy.store import InMemoryArtifactStore
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY = {
     "version": 1,
-    "mothership": {"name": "CUBE Solutions OS", "backend": {"type": "file"}},
+    "mothership": {"name": "CUBE Solutions mothership", "backend": {"type": "file"}},
     "promotion": {"min_confidence": 0.8, "min_critique_score": 0.7, "require_independent_critic": True},
     "companies": {
         "acme": {"name": "Acme", "members": ["bot-a", "bot-r"], "deny_terms": ["Project Nightjar"]},
