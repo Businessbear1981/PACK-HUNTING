@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+ROOT="$(dirname "$(dirname "$SELF")")"
+exec node --disable-warning=ExperimentalWarning "$ROOT/src/cli.ts" "$@"

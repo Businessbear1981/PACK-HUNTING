@@ -1,0 +1,20 @@
+{
+  "name": "hellfire-pack-hunting",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hellfire OS Module 17: Pack Hunting Mindhive swarm engine. Vickrey/Contract-Net role auctions, evaporating pheromone trails, Byzantine weighted quorum with rogue quarantine, and Ed25519 A2A contract-gated execution, sealed as SHA-256 .hunt.json transcripts with replay verification. The original Python stigmergy reference implementation lives in backend/.",
+  "bin": {
+    "pack-hunt": "bin/pack-hunt"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.ts",
+    "test:py": "python3 -m pytest -q backend/tests"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

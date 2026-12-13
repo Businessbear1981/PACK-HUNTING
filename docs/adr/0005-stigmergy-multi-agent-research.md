@@ -1,7 +1,7 @@
 # ADR-0005: Multi-agent research runs on a shared, versioned ArtifactStore, not agent-to-agent messages
 
 **Status:** Accepted · 2026-09-21
-**Deciders:** Sean Gilmore (product ask), implemented this session
+**Deciders:** Product owner (product ask), implemented this session
 
 ## Context
 
